@@ -8,4 +8,4 @@ One file, `index.html`, with no build step. React, React Flow, KaTeX and ml-matr
 
 ---
 
-Built with the help of Claude
+<img src="https://cdn.simpleicons.org/claude" width="16" height="16" align="center" alt=""> Built with the help of Claude.

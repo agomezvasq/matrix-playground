@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Matrix playground</title>
+<meta name="claude:search" content="Node-based linear algebra playground. Numbers, vectors and matrices are white tiles with grey borders on a graph-paper canvas; drag a border or corner to resize one, and bring two together to spawn operators such as sum, matrix product and elementwise product. Selecting a tile shows determinant, definiteness, invertibility, eigenvalues and norms in LaTeX, and vectors are plotted in 2D or 3D. Also: matrix calculator, node editor, React Flow math canvas.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xyflow/react@12.12.1/dist/style.css">
+<style>
+/* Tiles are counting rods on graph paper: white with a grey border in both themes. Kind colour lives in labels, edges and highlights. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17161b);--ink:light-dark(#17161c,#f3f1f5);--mute:light-dark(#66636e,#a5a1ae);--rule:light-dark(#e6e4ea,#322f39);--grid:light-dark(#ebe9ef,#26242c);--soft:light-dark(#f5f4f7,#211f27);
+--mat:#2746d8;--vec:#e4452a;--num:#f7bd1e;--tb:#b4b1bb;--tl:#e4e2e8;--mat-i:light-dark(#2746d8,#93a5ff);--vec-i:light-dark(#c93618,#ff8a6e);--num-i:light-dark(#835a00,#f7bd1e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;overflow:hidden}
+.k-mat{--k:var(--mat);--kt:#fff;--ki:var(--mat-i)}.k-vec{--k:var(--vec);--kt:#fff;--ki:var(--vec-i)}.k-num{--k:var(--num);--kt:#17161c;--ki:var(--num-i)}.k-op{--k:var(--ink);--kt:var(--bg);--ki:var(--ink)}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--mat-i);outline-offset:2px}
+.katex{font-size:1.05em}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#root,.app{height:100%}
+.app{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 340px}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--rule)}
+h1{font-size:21px;line-height:1.1;font-weight:700;margin:0 auto 0 0;letter-spacing:-.01em}
+.btn{min-height:40px;padding:0 13px;border:1px solid var(--rule);background:var(--bg);border-radius:8px;display:inline-flex;align-items:center;gap:8px;font-weight:500;font-size:15px;white-space:nowrap}
+.btn:hover{background:var(--soft)}.btn:disabled{opacity:.35;cursor:default}
+.btn.sq{width:40px;padding:0;justify-content:center}
+.ic{display:grid;gap:1px;flex:none}.ic i{width:7px;height:7px;background:var(--k)}
+select.btn{font-size:16px;max-width:200px}
+.grp{display:flex;gap:6px}
+.canvas{position:relative;overflow:hidden}
+.boot{padding:24px 16px;color:var(--mute)}
+</style>
+<div id="root"><header><h1>Matrix playground</h1></header><p class="boot" id="boot">Loading React Flow and KaTeX…</p></div>
+
+<style>
+/* canvas */
+.react-flow{--xy-background-color:var(--bg);--xy-attribution-background-color:transparent}
+.react-flow__attribution a{color:var(--mute)}
+.react-flow__node{cursor:grab}.react-flow__node.dragging{cursor:grabbing}
+.react-flow__handle{opacity:0;pointer-events:none;top:50%;left:50%}
+.react-flow__controls{box-shadow:none;border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.react-flow__controls-button{width:36px;height:36px;background:var(--bg);border-color:var(--rule);fill:var(--ink);color:var(--ink)}
+.react-flow__controls-button:hover{background:var(--soft)}
+.tile{position:relative;width:100%;height:100%;color:#17161c}
+.grid{display:grid;width:100%;height:100%;grid-auto-rows:52px;background:#fff;border-radius:5px;overflow:hidden;box-shadow:inset 0 0 0 1.5px var(--tb)}
+.cell{display:grid;place-items:center;box-shadow:inset 0 0 0 .5px var(--tl);overflow:hidden;white-space:nowrap;line-height:1}
+.sel .grid{outline:2.5px solid var(--ink);outline-offset:3px}
+.cell.act{box-shadow:inset 0 0 0 2.5px var(--k)}.calc .cell.act,.calc .cell:hover{box-shadow:inset 0 0 0 2px var(--k)}
+.cell.lit{background:var(--k);color:var(--kt)}
+.cell input{width:100%;height:100%;border:0;padding:0 3px;text-align:center;background:light-dark(#fff,#0c0b0f);color:var(--ink);font-size:16px;outline:3px solid var(--ink);outline-offset:-3px}
+.lab{position:absolute;left:1px;bottom:calc(100% + 3px);display:flex;gap:9px;align-items:baseline;white-space:nowrap;color:var(--ki);line-height:1.1;font-size:16px}
+.lab small{color:var(--mute);font-size:13px}
+.err .grid{background:repeating-linear-gradient(45deg,#fff 0 6px,var(--tl) 6px 8px)}
+.err .lab{color:var(--mute)}
+.z{position:absolute;touch-action:none;z-index:2}
+.z::after{content:'';position:absolute;background:var(--ink);border:2px solid var(--bg);border-radius:9px;opacity:0;transition:opacity .12s}
+.tile:hover .z::after,.sel .z::after{opacity:1}
+.z:hover::after{background:var(--k)}
+.z.n,.z.s{left:8px;right:8px;height:15px;cursor:ns-resize}.z.e,.z.w{top:8px;bottom:8px;width:15px;cursor:ew-resize}
+.z.n{top:-9px}.z.s{bottom:-9px}.z.e{right:-9px}.z.w{left:-9px}
+.z.n::after,.z.s::after{width:22px;height:8px;left:calc(50% - 11px);top:3px}.z.e::after,.z.w::after{height:22px;width:8px;top:calc(50% - 11px);left:3px}
+.z.ne,.z.nw,.z.se,.z.sw{width:20px;height:20px}.z.ne,.z.sw{cursor:nesw-resize}.z.nw,.z.se{cursor:nwse-resize}
+.z.ne,.z.nw{top:-11px}.z.se,.z.sw{bottom:-11px}.z.ne,.z.se{right:-11px}.z.nw,.z.sw{left:-11px}
+.z.ne::after,.z.nw::after,.z.se::after,.z.sw::after{width:12px;height:12px;left:4px;top:4px}
+@media(pointer:coarse){.z.n,.z.s{height:26px}.z.e,.z.w{width:26px}.z.n{top:-20px}.z.s{bottom:-20px}.z.e{right:-20px}.z.w{left:-20px}.z.ne,.z.nw,.z.se,.z.sw{width:32px;height:32px}}
+.rub{position:absolute;border:2px dashed var(--ink);border-radius:5px;pointer-events:none;z-index:3}
+.rub b{position:absolute;right:-4px;bottom:-34px;background:var(--ink);color:var(--bg);border-radius:6px;padding:3px 8px;font-size:15px;font-weight:600;white-space:nowrap}
+.op{width:52px;height:52px;border-radius:50%;background:#fff;color:#17161c;box-shadow:inset 0 0 0 1.5px var(--tb);display:grid;place-items:center;font-size:20px}
+.op.bad{color:#66636e;box-shadow:none;border:1.5px dashed var(--tb)}
+.sel.op{outline:2.5px solid var(--ink);outline-offset:3px}
+.cand{position:relative;width:100%;height:100%;border:1.5px dashed var(--tb);background:#fff;color:#17161c;border-radius:12px;padding:2px;display:grid;place-content:center;justify-items:center;gap:3px;line-height:1.1;animation:pop .16s ease-out}
+.react-flow__node-cand:hover,.react-flow__node-cand:focus-within{z-index:4000!important}
+.cand small{font-size:13px;color:#66636e;white-space:nowrap}
+.cand:hover,.cand:focus-visible{background:#17161c;color:#fff;border-style:solid}.cand:hover small,.cand:focus-visible small{color:#fff}
+.cand .pre{display:none;position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);background:#17161c;color:#fff;border:1.5px solid var(--tb);border-radius:10px;padding:10px 12px;z-index:9;pointer-events:none;font-size:14px}
+.cand:hover .pre,.cand:focus-visible .pre{display:block}
+@keyframes pop{from{transform:scale(.7);opacity:0}}
+.strip{position:absolute;left:62px;right:12px;bottom:26px;display:flex;justify-content:center;pointer-events:none;z-index:5}
+.strip>div{background:var(--ink);color:var(--bg);border-radius:10px;padding:9px 14px;font-size:15px;max-width:100%;overflow:hidden}
+/* inspector */
+aside{border-left:1px solid var(--rule);overflow-y:auto;overflow-x:hidden;background:var(--bg);overscroll-behavior:contain}
+.top{background:var(--k);color:var(--kt);padding:14px 18px 16px}
+.top .r1{display:flex;gap:10px;align-items:center;font-size:17px;flex-wrap:wrap}
+.top input{width:62px;height:34px;border:1.5px solid color-mix(in srgb,var(--kt) 45%,transparent);background:transparent;border-radius:7px;text-align:center;font-size:16px;font-weight:600;color:var(--kt)}
+.top :focus-visible{outline-color:var(--kt)}
+.top .cp{margin-left:auto;border:0;background:color-mix(in srgb,var(--kt) 15%,transparent);border-radius:7px;min-height:34px;padding:0 11px;font-size:14px;font-weight:600;color:var(--kt)}
+.big{overflow-x:auto;overflow-y:hidden;text-align:center;padding:12px 0 2px}
+.big .katex-display{margin:0}
+.sec{padding:14px 18px;border-bottom:1px solid var(--rule)}
+.sec h2{font-size:15px;font-weight:700;margin:0 0 8px}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.figs div{overflow:hidden}.figs div>span{display:block;font-size:14px;color:var(--mute)}.figs b{font-weight:400;font-size:22px;line-height:1.5;color:var(--ki);white-space:nowrap}
+.flag{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:center;padding:6px 0;border-top:1px solid var(--rule)}.flag:first-of-type{border-top:0}
+.flag em{grid-column:1;font-style:normal;color:var(--mute);font-size:14px;line-height:1.35;overflow:hidden}
+.flag b{grid-row:1/span 2;grid-column:2;min-width:44px;text-align:center;border-radius:6px;padding:3px 8px;font-size:14px;font-weight:700;border:1.5px solid var(--rule);color:var(--mute)}
+.flag.y b{background:var(--k);border-color:var(--k);color:var(--kt)}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:5px 0;align-items:baseline}.kv>:last-child{text-align:right;overflow-x:auto;overflow-y:hidden}
+.kv>:first-child{color:var(--mute);flex:none}
+.acts{display:flex;flex-wrap:wrap;gap:6px}.acts .btn{min-height:38px;padding:0 11px;font-size:14px}
+.note{margin:0;color:var(--mute);font-size:15px}
+.plot{position:relative;margin:0 -4px;touch-action:none;user-select:none}.plot svg{display:block;width:100%}
+.plot.d3{cursor:grab}.plot.d3:active{cursor:grabbing}
+.pl{position:absolute;pointer-events:none;transform:translate(-50%,-50%);font-size:15px;line-height:1;white-space:nowrap}
+.pl.t{font-size:13px;color:var(--mute)}
+.how{padding:18px}.how h2{font-size:19px;margin:0 0 12px;line-height:1.2}.how dl{margin:0}.how dt{font-weight:600;margin-top:14px}.how dd{margin:2px 0 0;color:var(--mute);font-size:15px}
+@media(max-width:680px){.app{grid-template:auto minmax(0,1fr) 42%/minmax(0,1fr)}aside{border-left:0;border-top:1px solid var(--rule)}header{padding:8px 16px;gap:6px}.btn{padding:0 10px}.btn .w{display:none}h1{width:100%}.grp:last-child{margin-left:auto}select.btn{max-width:128px}}
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script>
+// React Flow's browser build expects the JSX runtime as a global
+{const j=(t,p,k)=>React.createElement(t,k===undefined?p:{...p,key:k});window.jsxRuntime={jsx:j,jsxs:j,Fragment:React.Fragment}}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@xyflow/react@12.12.1/dist/umd/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/ml-matrix@6.15.1/matrix.umd.js"></script>
+
+<script>
+/* ---------- Math: parsing, formatting, operations, properties ---------- */
+const U=52,G=26,MAX=10;
+const F=ReactFlow,html=htm.bind(React.createElement);
+const {useState,useMemo,useRef,useEffect,useContext,createContext,useLayoutEffect}=React;
+
+const kx=new Map();
+const tx=(s,d)=>{const k=(d?1:0)+s;if(!kx.has(k)){if(kx.size>4000)kx.clear();kx.set(k,katex.renderToString(s,{displayMode:!!d,throwOnError:false}))}return kx.get(k)};
+const T=({x,d})=>html`<span dangerouslySetInnerHTML=${{__html:tx(x,d)}}/>`;
+
+// Cell text -> {v: value, t: LaTeX}. Accepts 3, -1/2, 0,5, sqrt(2)/2, 2pi, cos(pi/6), 2^-1
+const CONST={pi:[Math.PI,'\\pi'],e:[Math.E,'e']};
+const FN={sqrt:Math.sqrt,sin:Math.sin,cos:Math.cos,tan:Math.tan,exp:Math.exp,ln:Math.log,abs:Math.abs};
+const pc=new Map();
+function parse(raw){
+  if(pc.has(raw))return pc.get(raw);
+  let s=raw.trim().replace(/−/g,'-').replace(/π/g,'pi'),i=0;
+  if(/^[-+]?\d*,\d+$/.test(s))s=s.replace(',','.');
+  const ws=()=>{while(s[i]===' ')i++},eat=c=>{ws();if(s[i]===c){i++;return true}return false};
+  const par=a=>a.p?'('+a.t+')':a.t;
+  const sum=()=>{let a;if(eat('-')){const b=prod();a={v:-b.v,t:'-'+par(b),p:1}}else{eat('+');a=prod()}
+    for(;;){if(eat('+')){const b=prod();a={v:a.v+b.v,t:a.t+'+'+b.t,p:1}}else if(eat('-')){const b=prod();a={v:a.v-b.v,t:a.t+'-'+par(b),p:1}}else return a}};
+  const prod=()=>{let a=pow();for(;;){if(eat('*')){const b=pow();a={v:a.v*b.v,t:par(a)+'\\cdot '+par(b)}}
+    else if(eat('/')){const b=pow();a={v:a.v/b.v,t:`\\tfrac{${a.t}}{${b.t}}`}}
+    else{ws();if(/[a-z(]/i.test(s[i]||'')){const b=pow();a={v:a.v*b.v,t:par(a)+par(b)}}else return a}}};
+  const pow=()=>{if(eat('-')){const b=pow();return{v:-b.v,t:'-'+par(b),p:1}}
+    const a=atom();if(eat('^')){const b=pow();return{v:a.v**b.v,t:`{${par(a)}}^{${b.t}}`}}return a};
+  const atom=()=>{ws();if(eat('(')){const a=sum();if(!eat(')'))throw 0;return a}
+    let m=/^(\d+\.?\d*|\.\d+)(e[-+]?\d+(?![a-z]))?/i.exec(s.slice(i));if(m){i+=m[0].length;return{v:+m[0],t:m[2]?`${m[1]}\\mathrm{e}{${m[2].slice(1)}}`:m[0]}}
+    m=/^[a-z]+/i.exec(s.slice(i));if(!m)throw 0;const w=m[0].toLowerCase();i+=w.length;
+    if(CONST[w])return{v:CONST[w][0],t:CONST[w][1]};if(!FN[w]||!eat('('))throw 0;
+    const a=sum();if(!eat(')'))throw 0;return{v:FN[w](a.v),t:w==='sqrt'?`\\sqrt{${a.t}}`:w==='abs'?`|${a.t}|`:`\\${w}(${a.t})`}};
+  let r=null;try{r=sum();ws();if(i<s.length||!isFinite(r.v))r=null}catch(e){r=null}
+  pc.set(raw,r);return r}
+
+let FRAC=true;
+function ratio(x,max=200){const s=Math.sign(x);x=Math.abs(x);let a=Math.floor(x),h0=1,h1=a,k0=0,k1=1,f=x-a;
+  for(let n=0;n<12&&f>1e-11;n++){const y=1/f;a=Math.floor(y);f=y-a;[h0,h1]=[h1,a*h1+h0];[k0,k1]=[k1,a*k1+k0];if(k1>max)return null;if(Math.abs(h1/k1-x)<1e-10*Math.max(1,x))return[s*h1,k1]}
+  return k1<=max&&Math.abs(h1/k1-x)<1e-10*Math.max(1,x)?[s*h1,k1]:null}
+function num(x,frac=FRAC,z=1e-11){
+  if(!isFinite(x))return x>0?'\\infty':x<0?'-\\infty':'?';
+  if(Math.abs(x)<=z)return'0';const r=Math.round(x),a=Math.abs(x);
+  if(r&&Math.abs(x-r)<1e-9*Math.max(1,a)&&a<1e6)return String(r);
+  if(a<1e-3||a>=1e6){const[m,e]=x.toExponential(2).split('e');return`${+m}\\mathrm{e}{${+e}}`}
+  if(frac){const q=ratio(x);if(q)return(q[0]<0?'-':'')+`\\tfrac{${Math.abs(q[0])}}{${q[1]}}`}
+  return String(+x.toFixed(a>=1000?1:3))}
+const toRaw=x=>{if(Math.abs(x-Math.round(x))<1e-10)return String(Math.round(x));const q=ratio(x);return q?q[0]+'/'+q[1]:String(+x.toPrecision(12))};
+const glyphs=t=>t.replace(/\\[td]?frac\{([^{}]*(?:\{[^{}]*\})?[^{}]*)\}\{([^{}]*)\}/g,(m,a,b)=>'0'.repeat(Math.ceil(Math.max(a.replace(/\\sqrt|[{}]/g,'').length+(a.includes('sqrt')?1:0),b.length)*.75))).replace(/\\(sqrt|mathrm|cdot|pi)/g,'0').replace(/\\/g,'').replace(/[{}]/g,'').length;
+const fit=t=>Math.max(8,Math.min(19,86/Math.max(1,glyphs(t))));
+const pmat=(rows,sh=8)=>{const R=rows.length,C=rows[0].length;if(R===1&&C===1)return rows[0][0];
+  const cut=(a,d)=>a.length>sh?[...a.slice(0,sh-2),d,a[a.length-1]]:a;
+  return'\\begin{bmatrix}'+cut(rows.map(r=>cut(r,'\\cdots').join('&')),Array(Math.min(C,sh)).fill('\\vdots').join('&')).join('\\\\[2pt]')+'\\end{bmatrix}'};
+const mt=m=>pmat(m.map(r=>r.map(x=>num(x))));
+
+const LA=mlMatrix,mk=(r,c,f)=>Array.from({length:r},(_,i)=>Array.from({length:c},(_,j)=>f(i,j)));
+const tr=A=>mk(A[0].length,A.length,(i,j)=>A[j][i]);
+const mul=(A,B)=>mk(A.length,B[0].length,(i,j)=>A[i].reduce((s,x,k)=>s+x*B[k][j],0));
+const svals=A=>new LA.SingularValueDecomposition(new LA.Matrix(A),{autoTranspose:true,computeLeftSingularVectors:false,computeRightSingularVectors:false}).diagonal.slice(0,Math.min(A.length,A[0].length)).map(Math.abs).sort((a,b)=>b-a);
+const rankOf=s=>s[0]>0?s.filter(x=>x>s[0]*1e-10).length:0;
+const rank=A=>rankOf(svals(A));
+const det=A=>{if(rank(A)<A.length)return 0;const d=LA.determinant(new LA.Matrix(A));return A.flat().every(Number.isInteger)&&Math.abs(d)<1e12?Math.round(d):d};
+const inv=A=>LA.inverse(new LA.Matrix(A)).to2DArray();
+const flat=A=>A.flat(),shp=A=>[A.length,A[0].length];
+const isN=A=>A.length===1&&A[0].length===1,isV=A=>!isN(A)&&(A.length===1||A[0].length===1),isC=A=>A.length>1&&A[0].length===1,isM=A=>!isN(A)&&!isV(A),sq=A=>A.length===A[0].length;
+const kind=A=>isN(A)?'num':isV(A)?'vec':'mat';
+const same=(A,B)=>A.length===B.length&&A[0].length===B[0].length;
+const x2=A=>`${A.length}\\times${A[0].length}`;
+function rref(A){A=A.map(r=>[...r]);const[R,C]=shp(A),t=1e-10*Math.max(1e-300,...flat(A).map(Math.abs));let r=0;
+  for(let c=0;c<C&&r<R;c++){let p=r;for(let i=r;i<R;i++)if(Math.abs(A[i][c])>Math.abs(A[p][c]))p=i;if(Math.abs(A[p][c])<=t)continue;
+    [A[r],A[p]]=[A[p],A[r]];const d=A[r][c];A[r]=A[r].map(x=>x/d);for(let i=0;i<R;i++)if(i!==r){const f=A[i][c];A[i]=A[i].map((x,j)=>x-f*A[r][j])}r++}return A}
+
+const pn=x=>x<0||/^\\t?frac/.test(num(x))&&x<0?`(${num(x)})`:num(x);
+const ew=s=>({src:(i,j)=>[(k,l)=>k===i&&l===j,(k,l)=>k===i&&l===j],ex:(i,j,A,B)=>pn(A[i][j])+s+pn(B[i][j])});
+const all=()=>true;
+// chk returns true, or the reason the operation is undefined
+const OPS={
+ add:{n:'Sum',s:'+',t:(a,b)=>`${a}+${b}`,chk:(A,B)=>same(A,B)||'the sum needs equal shapes',f:(A,B)=>mk(...shp(A),(i,j)=>A[i][j]+B[i][j]),rule:'(A+B)_{ij}=A_{ij}+B_{ij}',...ew('+')},
+ sub:{n:'Difference',s:'-',t:(a,b)=>`${a}-${b}`,chk:(A,B)=>same(A,B)||'the difference needs equal shapes',f:(A,B)=>mk(...shp(A),(i,j)=>A[i][j]-B[i][j]),rule:'(A-B)_{ij}=A_{ij}-B_{ij}',...ew('-')},
+ mul:{n:'Matrix product',s:'\\scriptstyle AB',t:(a,b)=>`${a}\\,${b}`,both:1,chk:(A,B)=>isN(A)||isN(B)?'a product with a number is a scaling':A[0].length===B.length||`columns of the first (${A[0].length}) must equal rows of the second (${B.length})`,f:mul,rule:'(AB)_{ij}=\\sum_k A_{ik}B_{kj}',
+  src:(i,j)=>[k=>k===i,(k,l)=>l===j],ex:(i,j,A,B)=>A[i].map((x,k)=>pn(x)+'\\cdot '+pn(B[k][j])).join('+')},
+ had:{n:'Elementwise',s:'\\odot',t:(a,b)=>`${a}\\odot ${b}`,chk:(A,B)=>isN(A)?'numbers multiply directly':same(A,B)||'the elementwise product needs equal shapes',f:(A,B)=>mk(...shp(A),(i,j)=>A[i][j]*B[i][j]),rule:'(A\\odot B)_{ij}=A_{ij}\\,B_{ij}',...ew('\\cdot ')},
+ dot:{n:'Dot product',s:'\\bullet',t:(a,b)=>`${a}\\cdot ${b}`,chk:(A,B)=>isV(A)&&isV(B)&&same(A,B)||'the dot product needs two vectors of equal length',f:(A,B)=>[[flat(A).reduce((s,x,i)=>s+x*flat(B)[i],0)]],rule:'\\mathbf a\\cdot\\mathbf b=\\sum_i a_i b_i=\\|\\mathbf a\\|\\|\\mathbf b\\|\\cos\\theta',src:()=>[all,all],ex:(i,j,A,B)=>flat(A).map((x,k)=>pn(x)+'\\cdot '+pn(flat(B)[k])).join('+')},
+ cross:{n:'Cross product',s:'\\boldsymbol\\times',t:(a,b)=>`${a}\\times ${b}`,chk:(A,B)=>isV(A)&&same(A,B)&&flat(A).length===3||'the cross product needs two 3-vectors',f:(A,B)=>{const a=flat(A),b=flat(B),c=[0,1,2].map(i=>a[(i+1)%3]*b[(i+2)%3]-a[(i+2)%3]*b[(i+1)%3]);return isC(A)?c.map(x=>[x]):[c]},rule:'(\\mathbf a\\times\\mathbf b)_1=a_2b_3-a_3b_2\\ \\text{(and cyclic)}',
+  src:(i,j)=>{const n=i+j,g=(k,l)=>k+l!==n;return[g,g]},ex:(i,j,A,B)=>{const a=flat(A),b=flat(B),n=i+j,p=(n+1)%3,q=(n+2)%3;return`${pn(a[p])}\\cdot ${pn(b[q])}-${pn(a[q])}\\cdot ${pn(b[p])}`}},
+ outer:{n:'Outer product',s:'\\scriptstyle \\mathbf{a}\\mathbf{b}^{\\!\\top}',t:(a,b)=>`${a}\\,${b}^{\\top}`,chk:(A,B)=>isC(A)&&isC(B)||'the outer product needs two column vectors',f:(A,B)=>mul(A,tr(B)),rule:'(\\mathbf a\\mathbf b^{\\top})_{ij}=a_i\\,b_j',src:(i,j)=>[k=>k===i,k=>k===j],ex:(i,j,A,B)=>pn(A[i][0])+'\\cdot '+pn(B[j][0])},
+ scale:{n:'Scaling',s:'\\scriptstyle cA',t:(a,b)=>`${a}\\,${b}`,both:1,chk:(A,B)=>isN(A)&&!isN(B)||'scaling needs a number and a vector or matrix',f:(A,B)=>B.map(r=>r.map(x=>x*A[0][0])),rule:'(cA)_{ij}=c\\,A_{ij}',src:(i,j)=>[all,(k,l)=>k===i&&l===j],ex:(i,j,A,B)=>pn(A[0][0])+'\\cdot '+pn(B[i][j])},
+ solve:{n:'Solve',s:'\\backslash',t:(a,b)=>`${a}^{-1}${b}`,chk:(A,B)=>isM(A)&&sq(A)?(A.length===B.length?rank(A)===A.length||'the left matrix is singular':'row counts must match'):'solving needs a square matrix on the left',f:(A,B)=>LA.solve(new LA.Matrix(A),new LA.Matrix(B)).to2DArray(),rule:'A\\,X=B\\iff X=A^{-1}B'},
+ kron:{n:'Kronecker',s:'\\otimes',t:(a,b)=>`${a}\\otimes ${b}`,chk:(A,B)=>isN(A)||isN(B)||isV(A)&&isV(B)?'the Kronecker product here needs a matrix':A.length*B.length<=12&&A[0].length*B[0].length<=12||'the result would be larger than 12 by 12',f:(A,B)=>{const[p,q]=shp(B);return mk(A.length*p,A[0].length*q,(i,j)=>A[i/p|0][j/q|0]*B[i%p][j%q])},rule:'A\\otimes B=\\begin{bmatrix}a_{11}B&\\cdots\\\\\\vdots&\\ddots\\end{bmatrix}',
+  src:(i,j,A,B)=>{const[p,q]=shp(B);return[(k,l)=>k===(i/p|0)&&l===(j/q|0),(k,l)=>k===i%p&&l===j%q]},ex:(i,j,A,B)=>{const[p,q]=shp(B);return pn(A[i/p|0][j/q|0])+'\\cdot '+pn(B[i%p][j%q])}},
+ smul:{n:'Product',s:'\\cdot',t:(a,b)=>`${a}\\cdot ${b}`,chk:(A,B)=>isN(A)&&isN(B)||'needs two numbers',f:(A,B)=>[[A[0][0]*B[0][0]]],rule:'a\\cdot b',...ew('\\cdot ')},
+ div:{n:'Quotient',s:'\\div',t:(a,b)=>`${a}/${b}`,chk:(A,B)=>isN(A)&&isN(B)?B[0][0]!==0||'division by zero':'needs two numbers',f:(A,B)=>[[A[0][0]/B[0][0]]],rule:'a/b=a\\,b^{-1}',...ew('/')},
+ pow:{n:'Power',s:'x^{n}',t:(a,b)=>`{${a}}^{${b}}`,chk:(A,B)=>{if(!isN(B))return'the exponent must be a number';const k=B[0][0];if(isN(A))return isFinite(A[0][0]**k)||'the power is not a real number';if(!isM(A)||!sq(A))return'matrix powers need a square matrix';if(!Number.isInteger(k)||Math.abs(k)>64)return'the exponent must be a whole number up to 64';return k>=0||rank(A)===A.length||'a singular matrix has no negative powers'},both:1,
+  f:(A,B)=>{let k=B[0][0];if(isN(A))return[[A[0][0]**k]];let M=k<0?inv(A):A,R=mk(A.length,A.length,(i,j)=>+(i===j));for(k=Math.abs(k);k;k>>=1){if(k&1)R=mul(R,M);M=mul(M,M)}return R},rule:'A^{k}=\\underbrace{A\\cdots A}_{k}'},
+ T:{u:1,n:'Transpose',s:'\\top',t:a=>`${a}^{\\top}`,chk:A=>!isN(A)||'needs a vector or matrix',f:tr,rule:'(A^{\\top})_{ij}=A_{ji}',src:(i,j)=>[(k,l)=>k===j&&l===i],ex:(i,j,A)=>num(A[j][i])},
+ inv:{u:1,n:'Inverse',s:'{}^{-1}',t:a=>`${a}^{-1}`,chk:A=>isM(A)&&sq(A)?rank(A)===A.length||'the matrix is singular':'the inverse needs a square matrix',f:inv,rule:'A\\,A^{-1}=I'},
+ det:{u:1,n:'Determinant',s:'\\det',t:a=>`\\det ${a}`,chk:A=>isM(A)&&sq(A)||'the determinant needs a square matrix',f:A=>[[det(A)]],rule:'\\det A=\\prod_i\\lambda_i',src:()=>[all]},
+ rref:{u:1,n:'Row reduce',s:'\\sim',t:a=>`\\operatorname{rref}${a}`,chk:A=>isM(A)||'needs a matrix',f:rref,rule:'A\\sim\\operatorname{rref}(A)'},
+ gram:{u:1,n:'Gram matrix',s:'\\scriptstyle A^{\\!\\top}\\!A',t:a=>`${a}^{\\top}${a}`,chk:A=>isM(A)||'needs a matrix',f:A=>mul(tr(A),A),rule:'G=A^{\\top}A\\succeq 0',src:(i,j)=>[(k,l)=>l===i||l===j],ex:(i,j,A)=>A.map(r=>pn(r[i])+'\\cdot '+pn(r[j])).join('+')},
+ norm:{u:1,n:'Norm',s:'\\|\\cdot\\|',t:a=>`\\|${a}\\|`,chk:A=>isV(A)||'needs a vector',f:A=>[[Math.hypot(...flat(A))]],rule:'\\|\\mathbf v\\|_2=\\sqrt{\\textstyle\\sum_i v_i^2}',src:()=>[all]},
+ unit:{u:1,n:'Normalize',s:'\\hat{v}',t:a=>`\\hat{${a}}`,chk:A=>isV(A)?flat(A).some(x=>x)||'the zero vector has no direction':'needs a vector',f:A=>{const n=Math.hypot(...flat(A));return A.map(r=>r.map(x=>x/n))},rule:'\\hat{\\mathbf v}=\\mathbf v/\\|\\mathbf v\\|_2'}
+};
+
+// Properties shown in the inspector: figs (large), flags (yes/no with the reason), rows (label, value)
+function props(m,nm){
+  const n=num,o={figs:[],flags:[],rows:[]},eq=(a,b,s)=>Math.abs(a-b)<=1e-9*Math.max(1,s),big=Math.max(...flat(m).map(Math.abs));
+  if(isN(m)){const x=m[0][0],q=ratio(x,1e4);
+    o.figs=[['|'+nm+'|',n(Math.abs(x))],[nm+'^2',n(x*x)],[nm+'^{-1}',x?n(1/x):'\\text{none}']];
+    o.flags=[['Integer',Number.isInteger(+x.toFixed(10)),q&&q[1]>1?`${nm}=\\tfrac{${q[0]}}{${q[1]}}`:''],['Positive',x>0,x===0?nm+'=0':'']];
+    o.rows=[['\\sqrt{'+nm+'}',x>=0?n(Math.sqrt(x)):n(Math.sqrt(-x))+'\\,i'],['e^{'+nm+'}',n(Math.exp(x))]];o.rt='More';return o}
+  if(isV(m)){const v=flat(m),L2=Math.hypot(...v),s=v.reduce((a,b)=>a+b,0);
+    o.figs=[['\\|'+nm+'\\|_1',n(v.reduce((a,b)=>a+Math.abs(b),0))],['\\|'+nm+'\\|_2',n(L2)],['\\|'+nm+'\\|_\\infty',n(big)]];
+    o.flags=[['Unit length',eq(L2,1,1),eq(L2,1,1)?'':`\\|${nm}\\|_2=${n(L2)}`],['Zero vector',big===0,'']];
+    o.rows=[['\\text{Dimension}',String(v.length)],['\\text{Sum}',n(s)],['\\text{Mean}',n(s/v.length)]];o.rt='Components';
+    if(L2&&v.length===2)o.rows.push(['\\text{Angle from }x',n(+(Math.atan2(v[1],v[0])*180/Math.PI).toFixed(2),false)+'^\\circ']);
+    if(L2&&v.length===3)['x','y','z'].forEach((a,i)=>o.rows.push([`\\text{Angle to }${a}`,n(+(Math.acos(v[i]/L2)*180/Math.PI).toFixed(2),false)+'^\\circ']));return o}
+  const[R,C]=shp(m),s=svals(m),r=rankOf(s),lo=nm.toLowerCase(),at=(i,j)=>`${lo}_{${i+1}${j+1}}=${n(m[i][j])}`;
+  o.norms=[['\\|'+nm+'\\|_F',n(Math.hypot(...flat(m)))],['\\|'+nm+'\\|_1\\ \\text{(max column sum)}',n(Math.max(...tr(m).map(c=>c.reduce((a,b)=>a+Math.abs(b),0))))],['\\|'+nm+'\\|_2\\ \\text{(spectral)}',n(s[0])],['\\|'+nm+'\\|_\\infty\\ \\text{(max row sum)}',n(Math.max(...m.map(c=>c.reduce((a,b)=>a+Math.abs(b),0))))],['\\|'+nm+'\\|_*\\ \\text{(nuclear)}',n(s.reduce((a,b)=>a+b,0))]];
+  const find=f=>{for(let i=0;i<R;i++)for(let j=0;j<C;j++)if(f(i,j)&&Math.abs(m[i][j])>1e-10*Math.max(big,1e-300))return[i,j]};
+  const sv=['\\sigma',s.map(x=>n(x)).join(',\\;')];
+  if(R!==C){o.figs=[['\\operatorname{rank}',String(r)],['\\text{nullity}',String(C-r)],['\\kappa_2',r<Math.min(R,C)?'\\infty':n(s[0]/s[s.length-1])]];
+    o.flags=[['Full rank',r===Math.min(R,C),`\\operatorname{rank}=${r},\\ \\min(${R},${C})=${Math.min(R,C)}`]];
+    o.rows=[sv];o.rt='Spectrum';o.note='Determinant, invertibility, symmetry, definiteness and eigenvalues need a square matrix. Drag a border until rows equal columns.';return o}
+  const d=det(m);let ns=null;for(let i=0;i<R&&!ns;i++)for(let j=i+1;j<R;j++)if(!eq(m[i][j],m[j][i],big)){ns=[i,j];break}
+  const sym=!ns,M=new LA.Matrix(m);if(sym)for(let i=0;i<R;i++)for(let j=0;j<i;j++)M.set(i,j,m[j][i]);
+  const ev=new LA.EigenvalueDecomposition(M,{assumeSymmetric:sym}),re=ev.realEigenvalues,im=ev.imaginaryEigenvalues,z=1e-7*Math.max(1e-300,s[0]);
+  const L=re.map((x,i)=>[Math.abs(x)<1e-10*s[0]?0:x,Math.abs(im[i])<z?0:im[i]]).sort((a,b)=>b[0]-a[0]||b[1]-a[1]);
+  const mn=L[L.length-1][0],psd=sym&&mn>=-1e-10*(s[0]||1),pd=psd&&r===R,why=sym?`\\lambda_{\\min}=${n(mn)}`:'\\text{not symmetric}';
+  const below=find((i,j)=>i>j),above=find((i,j)=>i<j),up=!below,low=!above,g=mul(tr(m),m),ort=g.every((w,i)=>w.every((x,j)=>eq(x,+(i===j),1))),mm=mul(m,m),idem=mm.every((w,i)=>w.every((x,j)=>eq(x,m[i][j],big)));
+  o.figs=[['\\det '+nm,n(d,FRAC,0)],['\\operatorname{tr}'+nm,n(m.reduce((a,w,i)=>a+w[i],0))],['\\operatorname{rank}'+nm,String(r)]];
+  o.flags=[['Invertible',r===R,r===R?`\\det ${nm}\\neq 0`:`\\operatorname{rank}=${r}<${R}`],
+   ['Symmetric',sym,ns?`${at(...ns)},\\ ${at(ns[1],ns[0])}`:`${nm}=${nm}^{\\top}`],
+   ['Positive semidefinite (PSD)',psd,why],['Positive definite',pd,why],
+   ['Triangular',up||low,up&&low?'\\text{upper and lower}':up?'\\text{upper}':low?'\\text{lower}':`${at(...below)},\\ ${at(...above)}`],
+   ['Diagonal',up&&low,up&&low?'':at(...(above||below))],
+   ['Orthogonal',ort,ort?`${nm}^{\\top}${nm}=I`:`${nm}^{\\top}${nm}\\neq I`],['Idempotent',idem,idem?`${nm}^2=${nm}`:`${nm}^2\\neq ${nm}`]];
+  o.rows=[['\\lambda',L.map(([a,b])=>b?(Math.abs(a)<z?'':n(a))+(b>0?(Math.abs(a)<z?'':'+'):'-')+(eq(Math.abs(b),1,1)?'':n(Math.abs(b)))+'i':n(a)).join(',\\;')],sv,['\\kappa_2\\ \\text{(condition)}',r<R?'\\infty':n(s[0]/s[s.length-1])]];o.rt='Spectrum';return o}
+</script>
+
+<script>
+/* ---------- Graph model ---------- */
+const C=createContext(null);
+const POOL={mat:'ABCDFGHKLMNPQRSUVWXYZ',vec:'UVWXYZPQRABCDFGHKLMNS',num:'CKSRABDFGHLMNPQUVWXYZ'};
+const freeName=(ns,k)=>{const used=new Set(ns.map(n=>n.data.name).filter(Boolean));for(let q=0;;q++)for(const c of POOL[k]){const s=q?c+'_'+q:c;if(!used.has(s))return s}};
+const nameTex=(s,k)=>{let[a,b]=s.split('_');if(k==='vec')a=`\\mathbf{${a.toLowerCase()}}`;if(k==='num')a=a.toLowerCase();return b?`${a}_{${b}}`:a};
+let uid=Date.now()%1e7;const nid=()=>'n'+(uid++).toString(36);
+const mkVal=(name,x,y,cells,id=nid())=>({id,type:'val',position:{x,y},data:{name,cells:cells.map(r=>r.map(String))}});
+const mkOp=(op,ins,x,y,name,ox,oy)=>{const id=nid(),o=nid();return[{id,type:'op',position:{x,y},data:{op,in:ins,out:o}},{id:o,type:'val',position:{x:ox,y:oy},data:{name,from:id}}]};
+
+function evaluate(nodes){
+  const by=Object.fromEntries(nodes.map(n=>[n.id,n])),E={};
+  const go=id=>{if(E[id])return E[id];const n=by[id],d=n.data;let e;
+    if(n.type==='op'){const I=d.in.map(go),O=OPS[d.op];let r=I.some(x=>x.err)?'an input is undefined':O.chk(...I.map(x=>x.m));e={w:U,h:U,op:O,I};
+      if(r!==true)e.err=r;else{e.m=O.f(...I.map(x=>x.m));if(!e.m.flat().every(isFinite))e.err='the result is too large'}
+      e.tex=O.t(...I.map(x=>x.nm))}
+    else{const src=d.from&&go(d.from),p=!src&&d.cells.map(r=>r.map(parse));const m=src?src.m:p.map(r=>r.map(x=>x?x.v:0)),err=src&&src.err;
+      const k=err?'num':kind(m);e={m:err?[[0]]:m,err,k,nm:nameTex(d.name,k),calc:src?src.tex:null,t:err?[['?']]:src?m.map(r=>r.map(x=>num(x))):p.map(r=>r.map(x=>x?x.t:'0'))};
+      e.r=e.m.length;e.c=e.m[0].length;e.w=e.c*U;e.h=e.r*U}
+    return E[id]=e};
+  nodes.forEach(n=>go(n.id));return E}
+const rect=(n,E)=>({x:n.position.x,y:n.position.y,w:E[n.id].w,h:E[n.id].h});
+const gaps=(a,b)=>[Math.max(b.x-a.x-a.w,a.x-b.x-b.w),Math.max(b.y-a.y-a.h,a.y-b.y-b.h)];
+const near=(a,b)=>{const[x,y]=gaps(a,b).map(v=>Math.max(0,v));return Math.hypot(x,y)<=G+8};
+const sideBySide=(a,b)=>{const[x,y]=gaps(a,b);return x>=y};
+const box=(...r)=>{const x=Math.min(...r.map(a=>a.x)),y=Math.min(...r.map(a=>a.y));return{x,y,w:Math.max(...r.map(a=>a.x+a.w))-x,h:Math.max(...r.map(a=>a.y+a.h))-y}};
+const hits=(a,b,p=0)=>a.x<b.x+b.w+p&&b.x<a.x+a.w+p&&a.y<b.y+b.h+p&&b.y<a.y+a.h+p;
+const snap=v=>Math.round(v/G)*G;
+// After something grows, move whatever it now covers
+function settle(ns,ids){const E=evaluate(ns),pos=Object.fromEntries(ns.map(n=>[n.id,{...n.position}])),q=[...ids],by=Object.fromEntries(ns.map(n=>[n.id,n]));let guard=0;
+  while(q.length&&guard++<80){const id=q.shift();if(!by[id])continue;const a={...pos[id],w:E[id].w,h:E[id].h};
+    for(const n of ns){if(n.id===id)continue;const b={...pos[n.id],w:E[n.id].w,h:E[n.id].h};if(!hits(a,b))continue;
+      const dx=b.x+b.w/2>a.x+a.w/2?a.x+a.w+G-b.x:a.x-G-b.w-b.x,dy=b.y+b.h/2>a.y+a.h/2?a.y+a.h+2*G-b.y:a.y-2*G-b.h-b.y;
+      if(Math.abs(dx)<=Math.abs(dy))pos[n.id].x=snap(b.x+dx);else pos[n.id].y=snap(b.y+dy);q.push(n.id)}}
+  return ns.map(n=>pos[n.id].x!==n.position.x||pos[n.id].y!==n.position.y?{...n,position:pos[n.id]}:n)}
+const downstream=(ns,id)=>{const out=[],q=[id];while(q.length){const i=q.pop();for(const n of ns)if(n.type==='op'&&n.data.in.includes(i)&&!out.includes(n.data.out)){out.push(n.data.out);q.push(n.data.out)}}return out};
+function candidates(ns,E,pair){
+  const a=ns.find(n=>n.id===pair[0]),b=ns.find(n=>n.id===pair[1]);if(!a||!b||E[a.id].err||E[b.id].err)return[];
+  let ra=rect(a,E),rb=rect(b,E),p=a,q=b;const hz=sideBySide(ra,rb);if(hz?ra.x+ra.w/2>rb.x+rb.w/2:ra.y+ra.h/2>rb.y+rb.h/2){[p,q]=[b,a]}
+  const L=[];for(const[k,O]of Object.entries(OPS)){if(O.u)continue;for(const io of O.both?[[p,q],[q,p]]:[[p,q]]){const I=io.map(n=>E[n.id].m);if(O.chk(...I)!==true||k==='pow'&&io[0]===q&&isN(E[p.id].m)&&isN(E[q.id].m))continue;
+    if(ns.some(n=>n.type==='op'&&n.data.op===k&&n.data.in[0]===io[0].id&&n.data.in[1]===io[1].id))continue;L.push([k,io.map(n=>n.id)])}}
+  const B=box(ra,rb),w=112,h=58,g=8,cols=hz?Math.min(L.length,L.length>4?Math.ceil(L.length/2):4):Math.min(2,L.length),rows=Math.ceil(L.length/(cols||1));
+  const x0=hz?B.x+B.w/2-(cols*(w+g)-g)/2:B.x+B.w+22,y0=hz?B.y+B.h+22:B.y+B.h/2-(rows*(h+g)-g)/2;
+  return L.map(([op,ins],i)=>({id:'cand-'+op+ins[0],type:'cand',position:{x:x0+(i%cols)*(w+g),y:y0+(i/cols|0)*(h+g)},width:w,height:h,measured:{width:w,height:h},zIndex:3000,draggable:false,selectable:false,style:{pointerEvents:'all'},data:{op,ins,hz}}))}
+
+const PRE={
+ 'Map a vector':()=>{const a=mkVal('A',0,0,[[2,1],[1,2]]),x=mkVal('X',130,0,[[1],[2]]);return[a,x,...mkOp('mul',[a.id,x.id],78,156,'B',78,260),mkVal('M',286,0,[[1,0,2],[0,1,-1]]),mkVal('C',312,182,[[3]])]},
+ 'Solve a linear system':()=>{const a=mkVal('A',0,0,[[2,1,-1],[-3,-1,2],[-2,1,2]]),b=mkVal('B',182,0,[[8],[-11],[-3]]);return[a,b,...mkOp('solve',[a.id,b.id],104,208,'X',104,312)]},
+ 'Rotate, then scale':()=>{const r=mkVal('R',0,0,[['sqrt(3)/2','-1/2'],['1/2','sqrt(3)/2']]),v=mkVal('V',130,0,[[2],[1]]),o=mkOp('mul',[r.id,v.id],78,156,'W',78,260),k=mkVal('K',208,286,[[2]]);return[r,v,...o,k,...mkOp('scale',[k.id,o[1].id],156,416,'U',156,520)]},
+ 'Covariance is PSD':()=>{const x=mkVal('X',0,0,[[-2,-1],[0,2],[2,-1]]),n=mkVal('N',182,182,[['1/3']]),g=mkOp('gram',[x.id],26,208,'G',0,312);return[x,...g,n,...mkOp('scale',[n.id,g[1].id],208,338,'S',312,312)]},
+ 'Cross product in 3D':()=>{const u=mkVal('U',0,0,[[2],[0],[1]]),v=mkVal('V',78,0,[[1],[2],[0]]);return[u,v,...mkOp('cross',[u.id,v.id],39,208,'W',39,312)]}
+};
+const focusOf={'Map a vector':'B','Solve a linear system':'A','Rotate, then scale':'U','Covariance is PSD':'S','Cross product in 3D':'W'};
+const preset=k=>PRE[k]().map(n=>({...n,selected:n.data.name===focusOf[k]}));
+
+/* ---------- Nodes and edges ---------- */
+const H=()=>html`<${F.Handle} type="target" position="top" isConnectable=${false}/><${F.Handle} type="source" position="bottom" isConnectable=${false}/>`;
+function CellInput({id,i,j,init,raw}){const c=useContext(C),done=useRef(false),ref=useRef();
+  useLayoutEffect(()=>{const e=ref.current;e.focus({preventScroll:true});init?e.setSelectionRange(9,9):e.select()},[]);
+  const end=(v,di=0,dj=0)=>{if(done.current)return;done.current=true;c.commitCell(id,i,j,v,di,dj)};
+  return html`<input ref=${ref} class="nodrag nopan" aria-label=${`Row ${i+1}, column ${j+1}`} autocomplete="off" spellcheck="false" defaultValue=${init||raw}
+    onBlur=${e=>end(e.target.value)} onPaste=${e=>{const g=grid(e.clipboardData.getData('text'));if(g){e.preventDefault();done.current=true;c.pasteGrid(id,i,j,g)}}}
+    onKeyDown=${e=>{e.stopPropagation();const v=e.target.value,k=e.key;if(k==='Escape')end(null);else if(k==='Enter'||k==='ArrowDown'){e.preventDefault();end(v,1,0)}else if(k==='ArrowUp'){e.preventDefault();end(v,-1,0)}else if(k==='Tab'){e.preventDefault();end(v,0,e.shiftKey?-1:1)}}}/>`}
+// "1 2; 3 4", tabs, CSV or [[1,2],[3,4]] -> rows; null when it is a single value
+function grid(s){s=s.trim();if(!/[\s;,\]&]/.test(s)||/^[-+]?\d*,\d+$/.test(s))return null;
+  const rows=s.replace(/\]\s*,?\s*\[/g,';').replace(/\\\\/g,';').replace(/[\[\]{}]/g,'').split(/[;\n]+/).map(r=>r.trim().split(r.includes('\t')?/\t/:/[\s,&]+/).filter(Boolean)).filter(r=>r.length).slice(0,MAX);
+  if(!rows.length||rows.flat().some(x=>!parse(x)))return null;const w=Math.min(MAX,Math.max(...rows.map(r=>r.length)));return rows.map(r=>Array.from({length:w},(_,j)=>r[j]||'0'))}
+const ZONES=[['n','top border'],['s','bottom border'],['w','left border'],['e','right border'],['nw','top left corner'],['ne','top right corner'],['sw','bottom left corner'],['se','bottom right corner']];
+function Val({id,data,selected}){const c=useContext(C),e=c.E[id],rf=F.useReactFlow(),[rub,setRub]=useState(null),st=useRef();if(!e)return null;
+  const calc=!!data.from,lit=c.lit[id];
+  const down=z=>ev=>{if(ev.button)return;ev.stopPropagation();ev.currentTarget.setPointerCapture(ev.pointerId);c.focus(id);
+    st.current={z,x:ev.clientX,y:ev.clientY,k:rf.getZoom(),cells:data.cells,r:e.r,c:e.c,pos:c.posOf(id),snap:c.snapshot(),last:e.r+','+e.c};setRub({l:0,t:0,w:e.w,h:e.h})};
+  const move=ev=>{const s=st.current;if(!s)return;const dx=(ev.clientX-s.x)/s.k,dy=(ev.clientY-s.y)/s.k,W=s.z.includes('w'),N=s.z.includes('n'),X=W||s.z.includes('e'),Y=N||s.z.includes('s');
+    const cl=v=>Math.max(U*.6,Math.min(MAX*U,v)),pw=X?cl(s.c*U+(W?-dx:dx)):s.c*U,ph=Y?cl(s.r*U+(N?-dy:dy)):s.r*U,nc=Math.max(1,Math.min(MAX,Math.round(pw/U))),nr=Math.max(1,Math.min(MAX,Math.round(ph/U)));
+    setRub({l:W?nc*U-pw:0,t:N?nr*U-ph:0,w:pw,h:ph});
+    if(s.last!==nr+','+nc){s.last=nr+','+nc;const oi=N?nr-s.r:0,oj=W?nc-s.c:0;c.resize(id,mk(nr,nc,(i,j)=>s.cells[i-oi]?.[j-oj]??'0'),{x:s.pos.x-oj*U,y:s.pos.y-oi*U})}};
+  const up=()=>{const s=st.current;if(!s)return;st.current=null;setRub(null);if(s.last!==s.r+','+s.c)c.resized(id,s.snap)};
+  return html`<div class=${`tile k-${e.k} ${calc?'calc':''} ${selected?'sel':''} ${e.err?'err':''}`}>
+    <div class="lab"><${T} x=${calc?`${e.nm}=${e.calc}`:e.nm}/><small>${e.err?'undefined':e.k==='num'?'':`${e.r}×${e.c}`}</small></div>
+    <div class="grid" style=${{gridTemplateColumns:`repeat(${e.c},${U}px)`}}>${e.t.map((r,i)=>r.map((t,j)=>{const a=c.act,on=a&&a.id===id&&a.i===i&&a.j===j,ed=on&&a.edit&&!calc;
+      return html`<div key=${i+'-'+j} class=${`cell ${on&&selected?'act':''} ${lit&&lit(i,j)?'lit':''}`} style=${{fontSize:fit(t)}} onClick=${()=>c.tap(id,i,j,calc)}
+        onPointerEnter=${calc?ev=>ev.pointerType==='mouse'&&c.setHov({id,i,j}):undefined} onPointerLeave=${calc?()=>c.setHov(null):undefined}>
+        ${ed?html`<${CellInput} id=${id} i=${i} j=${j} init=${a.init} raw=${data.cells[i][j]}/>`:html`<${T} x=${t}/>`}</div>`}))}</div>
+    ${!calc&&ZONES.map(([z,l])=>html`<div key=${z} class=${'z nodrag nopan '+z} title=${'Drag the '+l+' to resize'} onPointerDown=${down(z)} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up}/>`)}
+    ${rub&&html`<div class="rub" style=${{left:rub.l,top:rub.t,width:rub.w,height:rub.h}}><b>${e.r} × ${e.c}</b></div>`}<${H}/></div>`}
+function Op({id,selected}){const c=useContext(C),e=c.E[id];return e?html`<div class=${`op ${selected?'sel':''} ${e.err?'bad':''}`} title=${e.err?'Undefined: '+e.err:e.op.n}><${T} x=${e.op.s}/><${H}/></div>`:null}
+function Cand({data}){const c=useContext(C),O=OPS[data.op],I=data.ins.map(i=>c.E[i]);if(I.some(x=>!x))return null;const m=O.f(...I.map(x=>x.m));
+  return html`<button class="cand nodrag nopan" onClick=${()=>c.commitOp(data)}><${T} x=${O.t(...I.map(x=>x.nm))}/><small>${O.n}</small><span class="pre"><${T} x=${mt(m)}/></span></button>`}
+function Edge({source,target,markerEnd,data}){const a=F.useInternalNode(source),b=F.useInternalNode(target),{E}=useContext(C);if(!a||!b||!E[source]||!E[target])return null;
+  const A={...a.internals.positionAbsolute,w:E[source].w,h:E[source].h},B={...b.internals.positionAbsolute,w:E[target].w,h:E[target].h},[gx,gy]=gaps(A,B),cx=A.x+A.w/2,cy=A.y+A.h/2,dx=B.x+B.w/2,dy=B.y+B.h/2,la=a.type==='val'?24:0,lb=(b.type==='val'?24:0)+3;
+  let p;if(gy>=20||gx<0){const d=dy>cy;p={sourceX:cx,sourceY:d?A.y+A.h:A.y-la,sourcePosition:d?'bottom':'top',targetX:dx,targetY:d?B.y-lb:B.y+B.h+3,targetPosition:d?'top':'bottom'}}
+  else{const r=dx>cx;p={sourceX:r?A.x+A.w:A.x,sourceY:cy,sourcePosition:r?'right':'left',targetX:r?B.x-3:B.x+B.w+3,targetY:dy,targetPosition:r?'left':'right'}}
+  return html`<${F.BaseEdge} path=${F.getBezierPath(p)[0]} markerEnd=${markerEnd} style=${{stroke:data.c,strokeWidth:2.5,strokeDasharray:data.bad?'4 5':undefined}}/>`}
+const NT={val:Val,op:Op,cand:Cand},ET={f:Edge};
+</script>
+
+<script>
+/* ---------- Vector plots ---------- */
+const nice=x=>{const p=10**Math.floor(Math.log10(x)),f=x/p;return p*(f<=1?1:f<=2?2:f<=5?5:10)};
+const COL={num:'var(--num)',vec:'var(--vec)',mat:'var(--mat)'};
+function Arrow({a,b,c,w=3,dash}){const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<1)return html`<circle cx=${b[0]} cy=${b[1]} r="5" fill=${c}/>`;const u=[(b[0]-a[0])/d,(b[1]-a[1])/d],s=Math.min(12,d*.6),q=[b[0]-u[0]*s,b[1]-u[1]*s],k=s*.42;
+  return html`<g><line x1=${a[0]} y1=${a[1]} x2=${q[0]} y2=${q[1]} stroke=${c} stroke-width=${w} stroke-dasharray=${dash}/><polygon fill=${c} points=${`${b} ${q[0]-u[1]*k},${q[1]+u[0]*k} ${q[0]+u[1]*k},${q[1]-u[0]*k}`}/></g>`}
+function useW(){const r=useRef(),[w,s]=useState(300);useEffect(()=>{const o=new ResizeObserver(()=>s(r.current?r.current.clientWidth:300));o.observe(r.current);return()=>o.disconnect()},[]);return[r,w||300]}
+const tip=(p,o,W,H)=>{const d=Math.hypot(p[0]-o[0],p[1]-o[1])||1;return{left:Math.max(12,Math.min(W-14,p[0]+(p[0]-o[0])/d*15)),top:Math.max(10,Math.min(H-10,p[1]+(p[1]-o[1])/d*15))}};
+function Plot2({v,nm,oth,add,onSet,onStart,onEnd}){const[ref,W]=useW(),H=Math.min(290,W),[lock,setLock]=useState(0);
+  const top=Math.max(...[v,...oth.map(o=>o.v)].flat().map(Math.abs))||1,st=lock?lock.st:nice(top/3.2),R=lock?lock.R:Math.ceil(top*1.08/st+.2)*st,s=(H/2-12)/R,o=[W/2,H/2],P=([x,y])=>[o[0]+x*s,o[1]-y*s],nx=Math.floor(W/2/s/st),ny=Math.floor(H/2/s/st);
+  const rng=n=>Array.from({length:2*n+1},(_,i)=>(i-n)*st),p=P(v);
+  const mv=e=>{if(!lock)return;const b=ref.current.getBoundingClientRect(),q=st/2,f=(z,m)=>+(Math.round(Math.max(-m,Math.min(m,z))/q)*q).toPrecision(10);onSet([f((e.clientX-b.left-o[0])/s,W/2/s),f(-(e.clientY-b.top-o[1])/s,R)])};
+  return html`<div class="plot" ref=${ref}><svg height=${H} viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${'2D plot of the vector ('+v.map(x=>+x.toFixed(3)).join(', ')+')'}>
+    ${rng(nx).map(x=>html`<line key=${'x'+x} x1=${P([x,0])[0]} x2=${P([x,0])[0]} y1="0" y2=${H} stroke=${x?'var(--grid)':'var(--mute)'}/>`)}${rng(ny).map(y=>html`<line key=${'y'+y} y1=${P([0,y])[1]} y2=${P([0,y])[1]} x1="0" x2=${W} stroke=${y?'var(--grid)':'var(--mute)'}/>`)}
+    ${add&&oth.map((q,i)=>html`<line key=${i} x1=${P(q.v)[0]} y1=${P(q.v)[1]} x2=${p[0]} y2=${p[1]} stroke="var(--mute)" stroke-width="2" stroke-dasharray="3 5"/>`)}
+    ${oth.map((q,i)=>html`<${Arrow} key=${i} a=${o} b=${P(q.v)} c="var(--ink)" w=${2}/>`)}<${Arrow} a=${o} b=${p} c="var(--vec)" w=${4}/>
+    ${onSet&&html`<circle cx=${p[0]} cy=${p[1]} r="16" fill="var(--vec)" fill-opacity=".18" style=${{cursor:'move',touchAction:'none'}} onPointerDown=${e=>{e.currentTarget.setPointerCapture(e.pointerId);onStart();setLock({R,st})}} onPointerMove=${mv} onPointerUp=${()=>{setLock(0);onEnd()}} onPointerCancel=${()=>{setLock(0);onEnd()}}/>`}</svg>
+    <span class="pl t" style=${{left:P([st,0])[0],top:o[1]+11}}>${+st.toPrecision(6)}</span><span class="pl t" style=${{left:o[0]-13,top:P([0,st])[1]}}>${+st.toPrecision(6)}</span>
+    <span class="pl" style=${{left:W-9,top:o[1]-11}}><${T} x="x"/></span><span class="pl" style=${{left:o[0]+12,top:9}}><${T} x="y"/></span>
+    ${oth.map((q,i)=>html`<span key=${i} class="pl" style=${tip(P(q.v),o,W,H)}><${T} x=${q.nm}/></span>`)}<span class="pl" style=${{...tip(p,o,W,H),color:'var(--vec-i)',marginTop:onSet?-8:0}}><${T} x=${nm}/></span></div>`}
+function Plot3({v,nm,oth}){const[ref,W]=useW(),H=Math.min(300,W),[a,setA]=useState([.5,.42]),dr=useRef();
+  const top=Math.max(...[v,...oth.map(o=>o.v)].flat().map(Math.abs))||1,st=nice(top/2.4),R=Math.ceil(top/st-1e-9)*st,s=H/2/(R*1.4),o=[W/2,H/2],[cy,sy,cp,sp]=[Math.cos(a[0]),Math.sin(a[0]),Math.cos(a[1]),Math.sin(a[1])];
+  const P=([x,y,z])=>{const X=x*cy-y*sy,D=x*sy+y*cy;return[o[0]+X*s,o[1]-(z*cp+D*sp)*s]},L=(p,q,c,w=1,d)=>{const A=P(p),B=P(q);return html`<line x1=${A[0]} y1=${A[1]} x2=${B[0]} y2=${B[1]} stroke=${c} stroke-width=${w} stroke-dasharray=${d}/>`};
+  const n=Math.round(R/st),g=Array.from({length:2*n+1},(_,i)=>(i-n)*st),turn=(x,y)=>setA(([p,q])=>[p+x,Math.max(-1.5,Math.min(1.5,q+y))]),key={ArrowLeft:[-.12,0],ArrowRight:[.12,0],ArrowUp:[0,.12],ArrowDown:[0,-.12]};
+  const drop=(q,c)=>html`${L(q,[q[0],q[1],0],c,1.5,'3 4')}${L([q[0],q[1],0],[q[0],0,0],c,1.5,'3 4')}${L([q[0],q[1],0],[0,q[1],0],c,1.5,'3 4')}`,O=[0,0,0];
+  return html`<div class="plot d3" ref=${ref} tabindex="0" role="img" aria-label=${'3D plot of the vector ('+v.map(x=>+x.toFixed(3)).join(', ')+'). Arrow keys rotate it.'}
+    onKeyDown=${e=>{if(key[e.key]){e.preventDefault();e.stopPropagation();turn(...key[e.key])}}} onPointerDown=${e=>{e.currentTarget.setPointerCapture(e.pointerId);dr.current=[e.clientX,e.clientY]}} onPointerMove=${e=>{const d=dr.current;if(d){turn((e.clientX-d[0])*.01,(e.clientY-d[1])*.01);dr.current=[e.clientX,e.clientY]}}} onPointerUp=${()=>dr.current=null} onPointerCancel=${()=>dr.current=null}>
+    <svg height=${H} viewBox=${`0 0 ${W} ${H}`}>${g.map(x=>html`<g key=${x}>${L([x,-R,0],[x,R,0],'var(--rule)')}${L([-R,x,0],[R,x,0],'var(--rule)')}</g>`)}
+    ${[[R,0,0],[0,R,0],[0,0,R]].map((q,i)=>html`<g key=${i}>${L(q.map(x=>-x),q,'var(--mute)',1.5)}</g>`)}${drop(v,'var(--vec)')}
+    ${oth.map((q,i)=>html`<${Arrow} key=${i} a=${o} b=${P(q.v)} c="var(--ink)" w=${2}/>`)}<${Arrow} a=${P(O)} b=${P(v)} c="var(--vec)" w=${4}/></svg>
+    ${['x','y','z'].map((t,i)=>{const p=P([0,1,2].map(k=>k===i?R*1.12:0));return html`<span key=${t} class="pl" style=${{left:p[0],top:p[1],color:'var(--mute)'}}><${T} x=${t}/></span>`})}
+    ${oth.map((q,i)=>html`<span key=${i} class="pl" style=${tip(P(q.v),o,W,H)}><${T} x=${q.nm}/></span>`)}<span class="pl" style=${{...tip(P(v),o,W,H),color:'var(--vec-i)'}}><${T} x=${nm}/></span></div>`}
+
+/* ---------- Inspector ---------- */
+const KV=({r})=>r.map(([a,b],i)=>html`<div class="kv" key=${i}><${T} x=${a}/><${T} x=${b}/></div>`);
+function Copy({x}){const[s,set]=useState('Copy LaTeX');return html`<button class="cp" onClick=${()=>{navigator.clipboard.writeText(x).then(()=>set('Copied'),()=>set('Copy blocked')).catch(()=>set('Copy blocked'));setTimeout(()=>set('Copy LaTeX'),1500)}}>${s}</button>`}
+function Name({n}){const c=useContext(C),[v,s]=useState(n.data.name);useEffect(()=>s(n.data.name),[n.id,n.data.name]);const go=()=>{if(!c.rename(n.id,v))s(n.data.name)};
+  return html`<input id="node-name" aria-label="Name" title="Rename: a letter, optionally with an index such as A_1" value=${v} maxLength="5" autocomplete="off" onChange=${e=>s(e.target.value)} onBlur=${go} onKeyDown=${e=>{e.stopPropagation();if(e.key==='Enter')e.target.blur()}}/>`}
+function Inspector({n,ns}){const c=useContext(C),{E}=c,e=n&&E[n.id];
+  const pr=useMemo(()=>e&&n.type==='val'&&!e.err?props(e.m,e.nm):null,[e&&e.m,e&&e.nm,c.frac]);
+  if(!n)return html`<aside><div class="how"><h2>${ns.length?'Select a tile to see its properties':'Add a number, vector or matrix to begin'}</h2><dl>
+    <dt>Resize</dt><dd>Drag any border or corner. A number stretches into a vector, then a matrix.</dd>
+    <dt>Combine</dt><dd>Drop one tile next to another. Every operation defined for that pair appears; pick one to keep it. The left or upper tile comes first.</dd>
+    <dt>Edit</dt><dd>Click a cell, then type. Fractions and expressions such as 1/2, sqrt(3)/2 or 2pi work. Paste a grid like 1 2; 3 4 to fill a whole matrix.</dd>
+    <dt>Trace</dt><dd>Hover a cell in a computed tile to see which entries produced it.</dd></dl></div></aside>`;
+  if(n.type==='op'){const I=e.I,O=e.op,out=E[n.data.out],eq=e.err?null:`${O.t(...I.map(x=>x.nm))}=${out.nm}`,full=e.err?'':O.t(...I.map(x=>mt(x.m)))+'='+mt(e.m);
+    const A=I[0]?.m,B=I[1]?.m,cs=n.data.op==='dot'&&!e.err&&Math.hypot(...flat(A))*Math.hypot(...flat(B));
+    return html`<aside class="k-op"><div class="top"><div class="r1"><b>${O.n}</b>${full&&html`<${Copy} x=${full}/>`}</div><div class="big"><${T} d x=${eq||O.t(...I.map(x=>x.nm))}/></div></div>
+      ${e.err?html`<div class="sec"><h2>Undefined right now</h2><p class="note">${e.err[0].toUpperCase()+e.err.slice(1)}. Resize or edit an input to bring it back.</p></div>`:html`<div class="sec"><h2>With values</h2><div class="big" style=${{fontSize:14}}><${T} d x=${full}/></div></div>`}
+      <div class="sec"><h2>Definition</h2><div class="big"><${T} d x=${O.rule}/></div>${!e.err&&html`<${KV} r=${[['\\text{Shapes}',I.map(x=>x2(x.m)).join('\\;,\\;')+'\\;\\to\\;'+x2(e.m)],...(cs?[['\\text{Angle}',num(+(Math.acos(Math.max(-1,Math.min(1,e.m[0][0]/cs)))*180/Math.PI).toFixed(2),false)+'^\\circ']]:[])]}/>`}</div>
+      <div class="sec acts"><button class="btn" onClick=${()=>c.remove([n.id])}>Delete operator, keep result</button></div></aside>`}
+  const src=n.data.from&&ns.find(x=>x.id===n.data.from),full=e.err?'':`${e.nm}=${pmat(e.t)}`,v=flat(e.m),vec=e.k==='vec';
+  if(e.err)return html`<aside class="k-op"><div class="top"><div class="r1"><${Name} n=${n}/></div><div class="big"><${T} d x=${`${e.nm}=${e.calc}`}/></div></div><div class="sec"><h2>Undefined right now</h2><p class="note">${E[src.id].err[0].toUpperCase()+E[src.id].err.slice(1)}. Resize or edit an input to bring it back.</p></div><div class="sec acts"><button class="btn" onClick=${()=>c.remove([n.id])}>Delete</button></div></aside>`;
+  const oth=vec&&src?src.data.in.map(i=>E[i]).filter(x=>x.k==='vec'&&flat(x.m).length===v.length).map(x=>({v:flat(x.m),nm:x.nm})):[];
+  const un=Object.entries(OPS).filter(([k,O])=>O.u&&O.chk(e.m)===true),sp=e.k==='num'?'\\mathbb R':vec&&e.c===1?`\\mathbb R^{${e.r}}`:`\\mathbb R^{${x2(e.m)}}`,fz=Math.max(11,Math.min(17,17-(e.c-4)*1.4));
+  return html`<aside class=${'k-'+e.k}><div class="top"><div class="r1"><${Name} n=${n}/><${T} x=${`${e.nm}\\in${sp}`}/><${Copy} x=${full}/></div><div class="big" style=${{fontSize:fz}}><${T} d x=${full}/></div></div>
+    ${vec&&html`<div class="sec"><h2>${v.length===2?'Plot in 2D':v.length===3?'Plot in 3D':'Plot'}</h2>${v.length===2?html`<${Plot2} key=${n.id} v=${v} nm=${e.nm} oth=${oth} add=${src&&src.data.op==='add'} onStart=${c.tipStart} onEnd=${c.tipEnd} onSet=${src?null:p=>c.setVec(n.id,p)}/><p class="note">${src?'Shown with its inputs.':'Drag the tip to change the vector.'}</p>`:v.length===3?html`<${Plot3} key=${n.id} v=${v} nm=${e.nm} oth=${oth}/><p class="note">Drag to rotate.</p>`:html`<p class="note">A plot needs 2 or 3 components, and this vector has ${v.length}.</p>`}</div>`}
+    <div class="sec figs">${pr.figs.map(([a,b],i)=>html`<div key=${i}><span><${T} x=${a}/></span><b style=${{fontSize:Math.min(22,130/glyphs(b))}}><${T} x=${b}/></b></div>`)}</div>
+    <div class="sec">${pr.flags.map(([l,y,w])=>html`<div key=${l} class=${'flag'+(y?' y':'')}><span>${l}</span>${w?html`<em><${T} x=${w}/></em>`:null}<b>${y?'Yes':'No'}</b></div>`)}${pr.note&&html`<p class="note" style=${{marginTop:8}}>${pr.note}</p>`}</div>
+    <div class="sec"><h2>${pr.rt}</h2><${KV} r=${pr.rows}/></div>${pr.norms&&html`<div class="sec"><h2>Norms</h2><${KV} r=${pr.norms}/></div>`}
+    ${un.length>0&&html`<div class="sec"><h2>Apply an operation</h2><div class="acts">${un.map(([k,O])=>html`<button key=${k} class="btn" onClick=${()=>c.commitOp({op:k,ins:[n.id],hz:true})}>${O.n}</button>`)}</div></div>`}
+    ${!src&&html`<div class="sec"><h2>Fill with</h2><div class="acts">${[['Zeros',()=>'0'],['Random',()=>String(Math.floor(Math.random()*11)-5)],...(e.k==='mat'?[['Identity',(i,j)=>i===j?'1':'0']]:[]),...(e.k==='mat'&&sq(e.m)?[['Random symmetric',0]]:[])].map(([l,f])=>html`<button key=${l} class="btn" onClick=${()=>c.fill(n.id,e.r,e.c,f)}>${l}</button>`)}</div></div>`}
+    <div class="sec acts">${src&&html`<p class="note" style=${{width:'100%'}}>Computed, so it follows its inputs. Copy it to edit freely.</p>`}<button class="btn" onClick=${()=>c.dup(n.id)}>${src?'Copy as free tile':'Duplicate'}</button><button class="btn" onClick=${()=>c.remove([n.id])}>Delete</button></div></aside>`}
+</script>
+
+<script>
+/* ---------- App ---------- */
+const KEY='matrix-playground-v1';
+const slim=ns=>ns.map(({id,type,position,data,selected})=>({id,type,position,data,selected}));
+function App({init}){
+  const[ns,setNs]=useState(()=>init.ns||preset('Map a vector')),[frac,setFrac]=useState(init.frac??true),[pair,setPair]=useState(null),[act,setAct]=useState(null),[hov,setHov]=useState(null),[hist,setHist]=useState({p:[],f:[]});
+  FRAC=frac;
+  const R=useRef({});R.current.ns=ns;const rf=F.useReactFlow(),wrap=useRef();
+  const memo=useRef({});const E=useMemo(()=>{const k=ns.map(n=>n.data),m=memo.current;if(m.k&&m.frac===frac&&m.k.length===k.length&&k.every((d,i)=>d===m.k[i]&&ns[i].id===m.ids[i]))return m.E;const E=evaluate(ns);memo.current={k,ids:ns.map(n=>n.id),E,frac};return E},[ns,frac]);
+  const sel=ns.filter(n=>n.selected),foc=sel.length===1?sel[0]:null;
+  const log=s=>setHist(h=>({p:[...h.p.slice(-80),s],f:[]}));
+  const change=f=>{log(ns);setNs(f)};
+  const step=(a,b)=>{const h=hist;if(!h[a].length)return;const s=h[a][h[a].length-1];setHist({...h,[a]:h[a].slice(0,-1),[b]:[...h[b],ns]});setNs(s);setPair(null);setAct(null);setHov(null)};
+  const only=(l,id)=>l.map(n=>n.selected===(n.id===id)?n:{...n,selected:n.id===id});
+  const put=(l,id,data)=>l.map(n=>n.id===id?{...n,data:{...n.data,...data}}:n);
+  useEffect(()=>{const t=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify({ns:slim(ns),frac}))}catch(e){}},300);R.current.save={ns:slim(ns),frac};return()=>clearTimeout(t)},[ns,frac]);
+  useEffect(()=>{window.claude?.hot?.snapshot?.(()=>R.current.save)},[]);
+
+  const show=r=>{const v=rf.getViewport(),b=wrap.current.getBoundingClientRect(),m=14,x=r.x*v.zoom+v.x,y=r.y*v.zoom+v.y,w=r.w*v.zoom,h=r.h*v.zoom;let dx=0,dy=0;
+    if(x+w>b.width-m)dx=b.width-m-x-w;if(x+dx<m)dx=m-x;if(y+h>b.height-m)dy=b.height-m-y-h;if(y+dy<m)dy=m-y;
+    if(dx||dy)rf.setViewport(w>b.width||h>b.height?{...v,x:v.x+dx,y:v.y+dy}:{...v,x:v.x+dx,y:v.y+dy},{duration:220})};
+  const spot=(l,r,pad=40)=>{const e=evaluate(l),rs=l.map(n=>rect(n,e));for(let k=0;k<14;k++)for(let i=-k;i<=k;i++)for(let j=-k;j<=k;j++){if(Math.max(Math.abs(i),Math.abs(j))!==k)continue;const q={...r,x:snap(r.x+j*U),y:snap(r.y+i*U)};if(!rs.some(b=>hits(q,b,pad)))return q}return r};
+  const mid=()=>{const b=wrap.current.getBoundingClientRect();return rf.screenToFlowPosition({x:b.left+b.width/2,y:b.top+b.height/2})};
+  const add=(k,at)=>{const cells=k==='num'?[['1']]:k==='vec'?[['1'],['2']]:[['1','2'],['3','4']],w=cells[0].length*U,h=cells.length*U,p=at||mid(),q=spot(ns,{x:p.x-w/2,y:p.y-h/2,w,h});
+    const n=mkVal(freeName(ns,k),q.x,q.y,cells);change(l=>[...only(l,0),{...n,selected:true}]);setPair(null);setAct({id:n.id,i:0,j:0});setTimeout(()=>show({...q,y:q.y-26,h:h+26}),30)};
+
+  const cand=useMemo(()=>pair?candidates(ns,E,pair):[],[pair,ns,E]);
+  const commitOp=({op,ins,hz})=>{const e=E,I=ins.map(i=>rect(ns.find(n=>n.id===i),e)),B=box(...I),O=OPS[op],m=O.f(...ins.map(i=>e[i].m)),w=m[0].length*U,h=m.length*U;
+    const rs=ns.map(n=>rect(n,e));let o,q;for(let k=0;k<40;k++){const d=(k%2?1:-1)*Math.ceil(k/2)*U;
+      if(hz){o={x:B.x+B.w/2-U/2+d,y:B.y+B.h+U};q={x:o.x+U/2-w/2,y:o.y+2*U}}else{o={x:B.x+B.w+U,y:B.y+B.h/2-U/2+d};q={x:o.x+2*U,y:o.y+U/2-h/2}}
+      if(!rs.some(b=>hits(b,{...o,w:U,h:U},20)||hits({...b,w:b.w+64},{...q,w:w+64,h},36)))break}
+    const N=mkOp(op,ins,o.x,o.y,freeName(ns,kind(m)),q.x,q.y);N[1].selected=true;change(l=>[...only(l,0),...N]);setPair(null);setAct(null);setTimeout(()=>show(box({...o,w:U,h:U},{...q,y:q.y-26,w,h:h+30})),30)};
+  const remove=ids=>{if(!ids.length)return;const S=new Set(ids);change(l=>{const dead=new Set(S),loose=new Set();for(const n of l)if(n.type==='op'&&(S.has(n.id)||S.has(n.data.out)||n.data.in.some(i=>S.has(i)))){dead.add(n.id);if(!S.has(n.data.out))loose.add(n.data.out)}
+    return l.filter(n=>!dead.has(n.id)).map(n=>loose.has(n.id)?{...n,data:{name:n.data.name,cells:E[n.id].m.map(r=>r.map(toRaw))}}:n)});setPair(null);setAct(null);setHov(null)};
+
+  // A computed cell under the pointer (or tapped) lights up the entries it came from
+  const h=hov||(act&&foc&&foc.id===act.id&&foc.data.from?act:null),hn=h&&ns.find(n=>n.id===h.id);let lit={},ex=null;
+  if(hn&&hn.data.from&&E[h.id]&&!E[h.id].err&&h.i<E[h.id].r&&h.j<E[h.id].c){const o=ns.find(n=>n.id===hn.data.from),O=OPS[o.data.op],M=o.data.in.map(i=>E[i].m),e=E[h.id];
+    if(O.src)O.src(h.i,h.j,...M).forEach((f,k)=>{const id=o.data.in[k],g=lit[id];lit[id]=g?(a,b)=>g(a,b)||f(a,b):f});
+    if(O.ex){const s=O.ex(h.i,h.j,...M),base=e.nm.toLowerCase().replace(/\\mathbf\{(.)\}/,'$1'),ix=e.k==='num'?'':e.k==='vec'?`_{${h.i+h.j+1}}`:`_{${h.i+1}${h.j+1}}`,L=/_\{/.test(base)?`(${base})${ix}`:base+ix,r=num(e.m[h.i][h.j]);ex=s===r?`${L}=${r}`:`${L}=${s}=${r}`}}
+  let hint=null;if(pair&&!ex){const[a,b]=pair.map(i=>E[i]);if(a&&b&&!cand.some(c=>['add','mul','scale','smul','dot'].includes(c.data.op))&&!ns.some(n=>n.type==='op'&&pair.every(i=>n.data.in.includes(i))))hint=`${a.r}×${a.c} and ${b.r}×${b.c}: a sum needs equal shapes, a product needs matching inner sizes. Drag a border to match them.`}
+
+  const api={E,act,lit,frac,hov,setHov,commitOp,remove,
+    focus:id=>setNs(l=>only(l,id)),snapshot:()=>R.current.ns,posOf:id=>R.current.ns.find(n=>n.id===id).position,
+    tap:(id,i,j,calc)=>setAct(a=>!calc&&a&&a.id===id?{id,i,j,edit:!(a.edit&&a.i===i&&a.j===j)||a.edit}:{id,i,j}),
+    commitCell:(id,i,j,v,di,dj)=>{const e=E[id];if(v!=null&&parse(v)&&v.trim()!==ns.find(n=>n.id===id).data.cells[i][j])change(l=>{const c=l.find(n=>n.id===id).data.cells.map(r=>[...r]);c[i][j]=v.trim();return settle(put(l,id,{cells:c}),downstream(l,id))});
+      setAct(a=>{if(!a||a.id!==id||a.i!==i||a.j!==j)return a;if(!di&&!dj)return{id,i,j};let k=i*e.c+j+dj,y=i+di,x=j;if(dj){k=(k+e.r*e.c)%(e.r*e.c);y=k/e.c|0;x=k%e.c}else if(y>=e.r){y=0;x=(j+1)%e.c}else if(y<0){y=e.r-1;x=(j-1+e.c)%e.c}return e.r*e.c===1?{id,i,j}:{id,i:y,j:x,edit:true}})},
+    pasteGrid:(id,i,j,g)=>{change(l=>{const c=l.find(n=>n.id===id).data.cells,r=Math.min(MAX,Math.max(c.length,i+g.length)),w=Math.min(MAX,Math.max(c[0].length,j+g[0].length));const l2=put(l,id,{cells:mk(r,w,(a,b)=>g[a-i]?.[b-j]??c[a]?.[b]??'0')});return settle(l2,[id,...downstream(l2,id)])});setAct({id,i,j})},
+    resize:(id,cells,pos)=>{setAct(null);setNs(l=>l.map(n=>n.id===id?{...n,position:pos,data:{...n.data,cells}}:n))},
+    resized:(id,s)=>{log(s);setNs(l=>settle(l,[id,...downstream(l,id)]))},
+    rename:(id,v)=>{v=v.trim();if(!/^[a-z](_?[a-z0-9]{1,2})?$/i.test(v))return false;v=v[0].toUpperCase()+(v.length>1?'_'+v.slice(1).replace('_',''):'');const o=ns.find(n=>n.id===id).data.name;if(v===o)return false;if(ns.some(n=>n.data.name===v))return false;change(l=>put(l,id,{name:v}));return true},
+    fill:(id,r,c,f)=>change(l=>{let g=f?mk(r,c,f):mk(r,c,()=>String(Math.floor(Math.random()*11)-5));if(!f)g=mk(r,c,(i,j)=>g[Math.min(i,j)][Math.max(i,j)]);return put(l,id,{cells:g})}),
+    dup:id=>{const n=ns.find(x=>x.id===id),e=E[id],q=spot(ns,{x:n.position.x+e.w+U,y:n.position.y,w:e.w,h:e.h}),m=mkVal(freeName(ns,e.k),q.x,q.y,(n.data.cells||e.m.map(r=>r.map(toRaw))).slice(0,MAX).map(r=>r.slice(0,MAX)));change(l=>[...only(l,0),{...m,selected:true}]);setTimeout(()=>show(q),30)},
+    tipStart:()=>{R.current.tip=ns},tipEnd:()=>{const s=R.current.tip;R.current.tip=null;if(s&&s!==R.current.ns)log(s)},
+    setVec:(id,p)=>setNs(l=>put(l,id,{cells:l.find(n=>n.id===id).data.cells.length===1?[p.map(toRaw)]:p.map(x=>[toRaw(x)])}))};
+
+  // Dragging: watch for a neighbour, then line the two up on drop
+  const nearest=n=>{const a={...n.position,w:E[n.id].w,h:E[n.id].h};let b=null,d=1e9;for(const o of ns)if(o.type==='val'&&o.id!==n.id&&!E[o.id].err){const r=rect(o,E);if(!near(a,r))continue;const q=Math.hypot(a.x+a.w/2-r.x-r.w/2,a.y+a.h/2-r.y-r.h/2);if(q<d){d=q;b=o}}return b};
+  const drag=(e,n,all)=>{if(n.type!=='val'||all.length>1||E[n.id].err){pair&&setPair(null);return}const o=nearest(n),p=o&&[n.id,o.id];if((p||'')+''!==(pair||'')+'')setPair(p)};
+  const drop=(e,n,all)=>{const s=R.current.d0;R.current.d0=null;if(!s)return;const was=s.find(x=>x.id===n.id);if(was&&was.position.x===n.position.x&&was.position.y===n.position.y){setPair(null);return}log(s);
+    if(n.type!=='val'||all.length>1)return;const o=nearest(n);setPair(o?[n.id,o.id]:null);if(!o)return;
+    const a={...n.position,w:E[n.id].w,h:E[n.id].h},b=rect(o,E);let{x,y}=a;
+    if(sideBySide(a,b)){x=a.x+a.w/2<b.x+b.w/2?b.x-G-a.w:b.x+b.w+G;if(Math.abs(y-b.y)<=G)y=b.y}else{y=a.y+a.h/2<b.y+b.h/2?b.y-G-a.h:b.y+b.h+G;if(Math.abs(x-b.x)<=G)x=b.x}
+    const nn=ns.map(q=>q.id===n.id?{...q,position:{x,y}}:q),cs=candidates(nn,E,[n.id,o.id]);setNs(l=>l.map(q=>q.id===n.id?{...q,position:{x,y}}:q));
+    if(cs.length)setTimeout(()=>show(box({x,y,w:a.w,h:a.h},b,...cs.map(c=>({...c.position,w:c.width,h:c.height})))),30)};
+  const onNodes=ch=>{const c=ch.filter(x=>x.type==='position'||x.type==='select');if(c.length)setNs(l=>F.applyNodeChanges(c,l))};
+
+  R.current.key=e=>{const t=e.target,mod=e.ctrlKey||e.metaKey,k=e.key;if(/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))return;
+    if(mod&&k.toLowerCase()==='z'){e.preventDefault();e.shiftKey?step('f','p'):step('p','f')}else if(mod&&k.toLowerCase()==='y'){e.preventDefault();step('f','p')}
+    else if(mod)return;else if(k==='Escape'){setPair(null);setAct(null)}
+    else if(k==='Delete'||k==='Backspace'){e.preventDefault();remove(sel.map(n=>n.id))}
+    else if(foc&&foc.type==='val'&&t.tagName!=='BUTTON'){const a=act&&act.id===foc.id?act:{id:foc.id,i:0,j:0},M={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[k],q=E[foc.id];
+      if(M){e.preventDefault();setAct({id:a.id,i:Math.max(0,Math.min(q.r-1,a.i+M[0])),j:Math.max(0,Math.min(q.c-1,a.j+M[1]))})}
+      else if(!foc.data.from&&(k==='Enter'||k==='F2')){e.preventDefault();setAct({...a,edit:true,init:null})}else if(!foc.data.from&&k.length===1&&/[-0-9.a-z(√]/i.test(k)){e.preventDefault();setAct({...a,edit:true,init:k})}}};
+  R.current.paste=e=>{if(/^(INPUT|TEXTAREA)$/.test(e.target.tagName)||!foc||!foc.data.cells)return;const s=e.clipboardData.getData('text'),g=grid(s)||(parse(s)?[[s.trim()]]:null);if(g){const a=act&&act.id===foc.id?act:{i:0,j:0};api.pasteGrid(foc.id,a.i,a.j,g)}};
+  useEffect(()=>{const a=e=>R.current.key(e),b=e=>R.current.paste(e);window.addEventListener('keydown',a);window.addEventListener('paste',b);return()=>{window.removeEventListener('keydown',a);window.removeEventListener('paste',b)}},[]);
+
+  const flow=[...ns.map(n=>({...n,width:E[n.id].w,height:E[n.id].h,measured:{width:E[n.id].w,height:E[n.id].h}})),...cand];
+  const edges=ns.filter(n=>n.type==='op').flatMap(n=>[...n.data.in.map((i,k)=>({id:`${n.id}-${k}`,source:i,target:n.id,type:'f',data:{c:COL[E[i].k],bad:E[n.id].err}})),{id:n.id+'-o',source:n.id,target:n.data.out,type:'f',data:{c:'var(--ink)',bad:E[n.id].err},markerEnd:{type:'arrowclosed',color:'var(--ink)',width:15,height:15}}]);
+  const load=k=>{change(()=>preset(k));setPair(null);setAct(null);setTimeout(()=>rf.fitView({padding:.18,maxZoom:1.15,duration:250}),40)};
+  const Ic=({k,n})=>html`<span class=${'ic k-'+k} style=${{gridTemplateColumns:`repeat(${k==='mat'?2:1},7px)`}}>${Array.from({length:n},(_,i)=>html`<i key=${i}/>`)}</span>`;
+  return html`<${C.Provider} value=${api}><div class="app"><header><h1>Matrix playground</h1>
+    <div class="grp"><button class="btn" aria-label="Add number" onClick=${()=>add('num')}><${Ic} k="num" n=${1}/>Number</button><button class="btn" aria-label="Add vector" onClick=${()=>add('vec')}><${Ic} k="vec" n=${2}/>Vector</button><button class="btn" aria-label="Add matrix" onClick=${()=>add('mat')}><${Ic} k="mat" n=${4}/>Matrix</button></div>
+    <select id="examples" class="btn" aria-label="Load an example" value="" onChange=${e=>load(e.target.value)}><option value="" disabled>Examples</option>${Object.keys(PRE).map(k=>html`<option key=${k}>${k}</option>`)}</select>
+    <div class="grp"><button class="btn" title="Show results as fractions or decimals" aria-label=${'Results as '+(frac?'fractions':'decimals')+'. Switch.'} onClick=${()=>setFrac(!frac)}><${T} x=${frac?'\\tfrac12':'0.5'}/></button>
+    <button class="btn sq" aria-label="Undo" title="Undo" disabled=${!hist.p.length} onClick=${()=>step('p','f')}><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3 2.5 6.5 6 10M3 6.5h7.5a4.2 4.2 0 0 1 0 8.500H6"/></svg></button><button class="btn sq" aria-label="Redo" title="Redo" disabled=${!hist.f.length} onClick=${()=>step('f','p')}><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 3.500 3.500L12 10m3-3.500H7.500a4.200 4.200 0 0 0 0 8.500H12"/></svg></button>
+    <button class="btn" disabled=${!ns.length} onClick=${()=>{change(()=>[]);setPair(null);setAct(null)}}>Clear</button></div></header>
+    <div class="canvas" ref=${wrap} onDoubleClick=${e=>{if(e.target.classList.contains('react-flow__pane'))add('num',rf.screenToFlowPosition({x:e.clientX,y:e.clientY}))}}>
+      <${F.ReactFlow} nodes=${flow} edges=${edges} nodeTypes=${NT} edgeTypes=${ET} onNodesChange=${onNodes} onNodeDragStart=${()=>{R.current.d0=ns}} onNodeDrag=${drag} onNodeDragStop=${drop} onPaneClick=${()=>{setPair(null);setAct(null)}}
+        snapToGrid snapGrid=${[G,G]} fitView fitViewOptions=${{padding:.18,maxZoom:1.15}} minZoom=${.25} maxZoom=${2.5} zoomOnDoubleClick=${false} deleteKeyCode=${null} disableKeyboardA11y nodesConnectable=${false} edgesFocusable=${false} nodeDragThreshold=${3} elevateNodesOnSelect=${false}>
+        <${F.Background} variant="lines" gap=${U} color="var(--grid)" lineWidth=${1}/><${F.Controls} showInteractive=${false}/></${F.ReactFlow}>
+      ${(ex||hint)&&html`<div class="strip" role="status"><div>${ex?html`<${T} x=${ex}/>`:hint}</div></div>`}</div>
+    <${Inspector} n=${foc} ns=${ns}/></div></${C.Provider}>`}
+
+{const boot=d=>{d=d||{};if(!d.ns)try{d=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){d={}}
+  try{if(d.ns)evaluate(d.ns)}catch(e){d={}}
+  ReactDOM.createRoot(document.getElementById('root')).render(html`<${F.ReactFlowProvider}><${App} init=${d}/></${F.ReactFlowProvider}>`)};
+ if(!window.ReactFlow||!window.katex||!window.htm)document.getElementById('boot').textContent='A library did not load. Check your connection and reload the page.';
+ else if(window.claude?.hot?.ready)window.claude.hot.ready(boot);else boot(window.claude?.hot?.data)}
+</script>
+</body></html>
